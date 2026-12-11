@@ -36,6 +36,40 @@ if (!window.__claudeWebBridge) {
     .toast.error { background: #7f1d1d; }
     .toast.error .detail { color: #fecaca; }
     @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+    .toolbar button.batch.on { box-shadow: inset 0 0 0 1.5px #d97757; }
+    .toolbar .badge { min-width: 18px; padding: 0 5px; border-radius: 999px; background: #d97757; color: #fff; font-size: 11px; text-align: center; }
+    .panel { position: fixed; top: 68px; right: 16px; z-index: 2147483647; width: 300px; max-height: calc(100vh - 160px);
+      display: flex; flex-direction: column; border-radius: 14px; background: rgba(24,24,27,.95); color: #fafafa;
+      box-shadow: 0 10px 32px rgba(0,0,0,.3); backdrop-filter: blur(8px); }
+    .panel.left { right: auto; left: 16px; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 6px; }
+    .panel-title { font-weight: 600; }
+    .panel-title .badge { margin-left: 4px; }
+    .panel button { padding: 5px 10px; border: 0; border-radius: 8px; background: rgba(255,255,255,.1); color: inherit; cursor: pointer; font-size: 12px; }
+    .panel button:hover { background: rgba(255,255,255,.18); }
+    .panel button.primary { background: #d97757; color: #fff; }
+    .panel button.primary:hover { background: #c4664a; }
+    .panel button.icon { padding: 2px 7px; background: transparent; color: #a1a1aa; }
+    .panel button.icon:hover { color: #fafafa; background: rgba(255,255,255,.1); }
+    .empty { padding: 4px 12px 10px; color: #a1a1aa; font-size: 12px; }
+    .items { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0 12px; list-style: none; }
+    .item { padding: 8px 0; border-top: 1px solid rgba(255,255,255,.08); }
+    .item-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .num { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: #d97757; color: #fff; font-size: 11px; font-weight: 600;
+      display: flex; align-items: center; justify-content: center; }
+    .item-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a1a1aa; font: 11px ui-monospace, monospace; }
+    .item img { display: block; max-width: 100%; max-height: 110px; margin-bottom: 6px; border-radius: 6px; background: #fff; object-fit: contain; }
+    .item textarea { display: block; width: 100%; min-height: 44px; padding: 6px 8px; border: 1px solid rgba(255,255,255,.15); border-radius: 8px;
+      background: rgba(0,0,0,.3); color: #fafafa; resize: vertical; outline: none; }
+    .item textarea:focus { border-color: #d97757; }
+    .panel-foot { padding: 8px 12px 12px; border-top: 1px solid rgba(255,255,255,.08); }
+    .hint { margin-bottom: 8px; color: #a1a1aa; font-size: 11px; }
+    .actions { display: flex; gap: 6px; }
+    .actions .primary { margin-left: auto; }
+    .markers { position: absolute; top: 0; left: 0; z-index: 2147483645; pointer-events: none; }
+    .marker { position: absolute; border: 2px dashed #d97757; border-radius: 4px; }
+    .marker span { position: absolute; top: -11px; left: -11px; width: 20px; height: 20px; border-radius: 50%; background: #d97757; color: #fff;
+      font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
   `;
 
   const host = document.createElement('div');
@@ -45,12 +79,31 @@ if (!window.__claudeWebBridge) {
     <div class="toolbar" hidden>
       <button class="picker">選元素 <kbd>⌥⇧E</kbd></button>
       <button class="region">框範圍 <kbd>⌥⇧R</kbd></button>
+      <span class="divider"></span>
+      <button class="batch" title="批次選取多個區塊並加註解">批次 <span class="badge" hidden></span> <kbd>⌥⇧B</kbd></button>
       <span class="cancel-hint">Esc 取消</span>
       <span class="divider"></span>
       <button class="close" title="關閉工具列">✕</button>
     </div>
     <div class="highlight" hidden><span class="size-label"></span></div>
     <div class="toast" hidden></div>
+    <div class="markers" hidden></div>
+    <div class="panel" hidden>
+      <div class="panel-head">
+        <span class="panel-title">批次標註<span class="badge">0</span></span>
+        <button class="icon swap" title="移到另一側">⇄</button>
+      </div>
+      <div class="empty">用「選元素」或「框範圍」加入區塊，每個區塊都可以寫註解。</div>
+      <ol class="items"></ol>
+      <div class="panel-foot">
+        <div class="hint">註解中 Enter 存並選下一個 · ⇧Enter 換行 · ⌘Enter 完成</div>
+        <div class="actions">
+          <button class="clear">清除</button>
+          <button class="copy-text" title="只複製文字版註解">複製文字</button>
+          <button class="primary finish">完成並複製</button>
+        </div>
+      </div>
+    </div>
   `;
   document.documentElement.append(host);
 
@@ -60,6 +113,14 @@ if (!window.__claudeWebBridge) {
   const toast = root.querySelector('.toast');
   const highlight = root.querySelector('.highlight');
   const highlightLabel = root.querySelector('.size-label');
+  const batchButton = root.querySelector('.batch');
+  const batchBadge = batchButton.querySelector('.badge');
+  const panel = root.querySelector('.panel');
+  const panelBadge = panel.querySelector('.panel-title .badge');
+  const panelEmpty = panel.querySelector('.empty');
+  const itemList = panel.querySelector('.items');
+  const markers = root.querySelector('.markers');
+  const batch = { active: false, items: [], lastMode: 'picker' };
   let toastTimer = null;
   let toolbarPinned = false;
   let cancelActiveMode = null;
@@ -79,7 +140,7 @@ if (!window.__claudeWebBridge) {
     pickerButton.classList.remove('active');
     regionButton.classList.remove('active');
     toolbar.classList.remove('selecting');
-    toolbar.hidden = !toolbarPinned;
+    toolbar.hidden = !(toolbarPinned || batch.active);
   }
 
   function showToast({ title, detail, image, isError = false }) {
@@ -102,13 +163,14 @@ if (!window.__claudeWebBridge) {
   }
 
   async function captureViewport() {
-    const toolbarWasVisible = !toolbar.hidden;
+    const overlays = [toolbar, panel, markers];
+    const wasVisible = overlays.map((overlay) => !overlay.hidden);
     toast.hidden = true;
-    toolbar.hidden = true;
     highlight.hidden = true;
+    overlays.forEach((overlay) => (overlay.hidden = true));
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const { dataUrl, error } = await askBackground({ type: 'capture-tab' });
-    toolbar.hidden = !toolbarWasVisible;
+    overlays.forEach((overlay, index) => (overlay.hidden = !wasVisible[index]));
     if (error) {
       showToast({ title: '截圖失敗', detail: error, isError: true });
       return null;
@@ -126,6 +188,12 @@ if (!window.__claudeWebBridge) {
     canvas.height = Math.max(1, rect.height * scale);
     canvas.getContext('2d').drawImage(image, rect.left * scale, rect.top * scale, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  // In batch mode a selection is collected for annotation; otherwise it goes straight to the clipboard.
+  async function handleSelection(screenshot, rect, label, mode) {
+    if (batch.active) addBatchItem({ screenshot, rect, label, mode });
+    else await copyScreenshot(screenshot);
   }
 
   async function copyScreenshot(screenshot) {
@@ -146,7 +214,8 @@ if (!window.__claudeWebBridge) {
   // Clicks on our own toolbar pass through so modes can be switched mid-selection.
   function interceptPage({ onMove, onPointerDown, onPointerUp, onCancel }) {
     const handleButton = (event) => {
-      if (event.composedPath().includes(toolbar)) return;
+      const path = event.composedPath();
+      if (path.includes(toolbar) || path.includes(panel)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (event.type === 'pointerdown') onPointerDown?.(event);
@@ -180,7 +249,10 @@ if (!window.__claudeWebBridge) {
     };
     interceptPage({
       onMove: (event) => {
-        if (event.target === host) return (highlight.hidden = true);
+        if (event.target === host) {
+          hovered = null;
+          return (highlight.hidden = true);
+        }
         hovered = event.target;
         const rect = hovered.getBoundingClientRect();
         Object.assign(highlight.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
@@ -193,8 +265,9 @@ if (!window.__claudeWebBridge) {
         endPicking();
         if (!hovered) return;
         const rect = hovered.getBoundingClientRect();
+        const label = `${elementName(hovered)} ${Math.round(rect.width)}×${Math.round(rect.height)}`;
         const viewportScreenshot = await captureViewport();
-        if (viewportScreenshot) await copyScreenshot(await cropScreenshot(viewportScreenshot, rect));
+        if (viewportScreenshot) await handleSelection(await cropScreenshot(viewportScreenshot, rect), rect, label, 'picker');
       },
     });
   }
@@ -239,26 +312,241 @@ if (!window.__claudeWebBridge) {
       onPointerUp: async () => {
         endSelecting();
         if (!rect || rect.width < 4 || rect.height < 4) return;
-        await copyScreenshot(await cropScreenshot(frozenScreenshot, rect));
+        const label = `區域 ${Math.round(rect.width)}×${Math.round(rect.height)}`;
+        await handleSelection(await cropScreenshot(frozenScreenshot, rect), rect, label, 'region');
       },
     });
+  }
+
+  // ---- Batch mode: collect several selections, annotate each, copy them as one image ----
+
+  function setBatchActive(active) {
+    cancelActiveMode?.();
+    batch.active = active;
+    batchButton.classList.toggle('on', active);
+    panel.hidden = !active;
+    markers.hidden = !active;
+    toolbar.hidden = !(toolbarPinned || active);
+  }
+
+  function startMode(mode) {
+    if (mode === 'region') startRegionSelect();
+    else startElementPicker();
+  }
+
+  function addBatchItem({ screenshot, rect, label, mode }) {
+    batch.items.push({
+      screenshot,
+      preview: URL.createObjectURL(screenshot),
+      label,
+      note: '',
+      pageRect: { left: rect.left + scrollX, top: rect.top + scrollY, width: rect.width, height: rect.height },
+    });
+    batch.lastMode = mode;
+    renderBatch();
+    const textarea = itemList.lastElementChild.querySelector('textarea');
+    textarea.scrollIntoView({ block: 'nearest' });
+    textarea.focus();
+  }
+
+  function removeBatchItem(item) {
+    URL.revokeObjectURL(item.preview);
+    batch.items.splice(batch.items.indexOf(item), 1);
+    renderBatch();
+  }
+
+  function clearBatch() {
+    batch.items.forEach((item) => URL.revokeObjectURL(item.preview));
+    batch.items = [];
+    renderBatch();
+  }
+
+  function renderBatch() {
+    const count = batch.items.length;
+    batchBadge.textContent = panelBadge.textContent = count;
+    batchBadge.hidden = count === 0;
+    panelEmpty.hidden = count > 0;
+    itemList.replaceChildren(...batch.items.map(renderBatchItem));
+    markers.replaceChildren(
+      ...batch.items.map(({ pageRect }, index) => {
+        const marker = Object.assign(document.createElement('div'), { className: 'marker' });
+        Object.assign(marker.style, {
+          left: `${pageRect.left}px`, top: `${pageRect.top}px`, width: `${pageRect.width}px`, height: `${pageRect.height}px`,
+        });
+        marker.append(Object.assign(document.createElement('span'), { textContent: index + 1 }));
+        return marker;
+      }),
+    );
+  }
+
+  function renderBatchItem(item, index) {
+    const li = Object.assign(document.createElement('li'), { className: 'item' });
+    const head = Object.assign(document.createElement('div'), { className: 'item-head' });
+    const remove = Object.assign(document.createElement('button'), { className: 'icon', textContent: '✕', title: '移除' });
+    remove.onclick = () => removeBatchItem(item);
+    head.append(
+      Object.assign(document.createElement('span'), { className: 'num', textContent: index + 1 }),
+      Object.assign(document.createElement('span'), { className: 'item-label', textContent: item.label, title: item.label }),
+      remove,
+    );
+    const textarea = Object.assign(document.createElement('textarea'), { value: item.note, placeholder: '註解（可留空）' });
+    textarea.oninput = () => (item.note = textarea.value);
+    textarea.onkeydown = (event) => {
+      if (event.key === 'Escape') return textarea.blur();
+      if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return;
+      event.preventDefault();
+      textarea.blur();
+      if (event.metaKey || event.ctrlKey) finishBatch();
+      else startMode(batch.lastMode);
+    };
+    li.append(head, Object.assign(document.createElement('img'), { src: item.preview }), textarea);
+    return li;
+  }
+
+  // Break CJK text per character and other text per word, so notes wrap inside the image width.
+  function wrapText(context, text, maxWidth) {
+    const lines = [];
+    for (const paragraph of text.split('\n')) {
+      let line = '';
+      for (const token of paragraph.match(/\s+|[A-Za-z0-9_\-.,:;!?'"()\/@#%&*+=<>[\]{}]+|./gsu) || ['']) {
+        const pieces = context.measureText(token).width > maxWidth ? [...token] : [token];
+        for (const piece of pieces) {
+          if (line && context.measureText(line + piece).width > maxWidth) {
+            lines.push(line.trimEnd());
+            line = piece.trimStart();
+          } else {
+            line += piece;
+          }
+        }
+      }
+      lines.push(line.trimEnd());
+    }
+    return lines;
+  }
+
+  async function composeBatchImage(items) {
+    const bitmaps = await Promise.all(items.map((item) => createImageBitmap(item.screenshot)));
+    const s = devicePixelRatio || 1;
+    const pad = 24 * s, gap = 32 * s, badgeSize = 26 * s, lineHeight = 22 * s, metaHeight = 22 * s;
+    const fontFamily = '-apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif';
+    const noteFont = `600 ${15 * s}px ${fontFamily}`;
+    const metaFont = `${12 * s}px ui-monospace, Menlo, Consolas, monospace`;
+    const contentWidth = Math.min(Math.max(520 * s, ...bitmaps.map((bitmap) => bitmap.width)), 1400 * s);
+    const noteX = pad + badgeSize + 10 * s;
+
+    const canvas = document.createElement('canvas');
+    let context = canvas.getContext('2d');
+    context.font = noteFont;
+    let y = pad + metaHeight + 12 * s;
+    const blocks = items.map((item, index) => {
+      const bitmap = bitmaps[index];
+      const fit = Math.min(1, contentWidth / bitmap.width);
+      const note = item.note.trim();
+      const lines = wrapText(context, note || '（無註解）', pad + contentWidth - noteX);
+      const block = { item, bitmap, lines, hasNote: Boolean(note), top: y, imageWidth: bitmap.width * fit, imageHeight: bitmap.height * fit };
+      y += Math.max(badgeSize, lines.length * lineHeight) + 6 * s;
+      block.metaTop = y;
+      y += metaHeight;
+      block.imageTop = y;
+      y += block.imageHeight + gap;
+      return block;
+    });
+    const width = contentWidth + pad * 2;
+    const height = y - gap + pad;
+    const scale = Math.min(1, 30000 / height, 30000 / width);
+
+    canvas.width = Math.ceil(width * scale);
+    canvas.height = Math.ceil(height * scale);
+    context = canvas.getContext('2d');
+    context.scale(scale, scale);
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, width, height);
+    context.textBaseline = 'middle';
+
+    context.font = metaFont;
+    context.fillStyle = '#71717a';
+    context.fillText(`${document.title || location.host} — ${location.href}`.slice(0, 200), pad, pad + metaHeight / 2, contentWidth);
+
+    blocks.forEach((block, index) => {
+      context.fillStyle = '#d97757';
+      context.beginPath();
+      context.arc(pad + badgeSize / 2, block.top + badgeSize / 2, badgeSize / 2, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#ffffff';
+      context.font = `700 ${13 * s}px ${fontFamily}`;
+      context.textAlign = 'center';
+      context.fillText(String(index + 1), pad + badgeSize / 2, block.top + badgeSize / 2 + 0.5 * s);
+      context.textAlign = 'left';
+
+      context.font = noteFont;
+      context.fillStyle = block.hasNote ? '#18181b' : '#a1a1aa';
+      const firstLineCenter = block.top + badgeSize / 2;
+      block.lines.forEach((line, lineIndex) => context.fillText(line, noteX, firstLineCenter + lineIndex * lineHeight));
+
+      context.font = metaFont;
+      context.fillStyle = '#a1a1aa';
+      context.fillText(block.item.label, pad, block.metaTop + metaHeight / 2, contentWidth);
+
+      context.drawImage(block.bitmap, pad, block.imageTop, block.imageWidth, block.imageHeight);
+      context.strokeStyle = '#d4d4d8';
+      context.lineWidth = 1 * s;
+      context.strokeRect(pad, block.imageTop, block.imageWidth, block.imageHeight);
+    });
+    bitmaps.forEach((bitmap) => bitmap.close());
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  function batchText(items) {
+    const header = [`page-snap 批次標註：${items.length} 個區塊（截圖中依編號排列）`, `頁面：${document.title}`, `網址：${location.href}`, ''];
+    return header.concat(items.map((item, index) => `${index + 1}. [${item.label}] ${item.note.trim() || '（無註解）'}`)).join('\n');
+  }
+
+  async function finishBatch() {
+    cancelActiveMode?.();
+    if (!batch.items.length) return showToast({ title: '還沒有區塊', detail: '先用「選元素」或「框範圍」加入區塊', isError: true });
+    try {
+      const image = await composeBatchImage(batch.items);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
+      const preview = URL.createObjectURL(image);
+      showToast({ title: `已複製 ${batch.items.length} 個區塊`, detail: '圖片含編號與註解，到 Claude 輸入框按 ⌘V 貼上', image: preview });
+      setTimeout(() => URL.revokeObjectURL(preview), 5000);
+    } catch (error) {
+      showToast({ title: '複製失敗', detail: String(error), isError: true });
+    }
+  }
+
+  async function copyBatchText() {
+    if (!batch.items.length) return showToast({ title: '還沒有區塊', detail: '先用「選元素」或「框範圍」加入區塊', isError: true });
+    try {
+      await navigator.clipboard.writeText(batchText(batch.items));
+      showToast({ title: '已複製文字', detail: `${batch.items.length} 則註解` });
+    } catch (error) {
+      showToast({ title: '複製失敗', detail: String(error), isError: true });
+    }
   }
 
   function toggleToolbar() {
     cancelActiveMode?.();
     toolbarPinned = toolbar.hidden;
     toolbar.hidden = !toolbarPinned;
+    if (!toolbarPinned) setBatchActive(false);
   }
 
   pickerButton.onclick = startElementPicker;
   regionButton.onclick = startRegionSelect;
+  batchButton.onclick = () => setBatchActive(!batch.active);
+  panel.querySelector('.swap').onclick = () => panel.classList.toggle('left');
+  panel.querySelector('.clear').onclick = clearBatch;
+  panel.querySelector('.copy-text').onclick = copyBatchText;
+  panel.querySelector('.finish').onclick = finishBatch;
   root.querySelector('.close').onclick = () => {
     cancelActiveMode?.();
     toolbarPinned = false;
-    toolbar.hidden = true;
+    setBatchActive(false);
   };
 
-  ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach((type) =>
+  // Keep our clicks and typing away from the page's own handlers (e.g. single-key shortcuts).
+  ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'keydown', 'keyup', 'keypress', 'input', 'paste', 'copy', 'cut'].forEach((type) =>
     host.addEventListener(type, (event) => event.stopPropagation()),
   );
 
@@ -266,5 +554,6 @@ if (!window.__claudeWebBridge) {
     if (message.type === 'toggle-toolbar') toggleToolbar();
     if (message.type === 'start-picker') startElementPicker();
     if (message.type === 'start-region') startRegionSelect();
+    if (message.type === 'toggle-batch') setBatchActive(!batch.active);
   });
 }

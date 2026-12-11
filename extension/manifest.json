@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "page-snap",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Pick an element or drag a region and copy its screenshot to paste into Claude Code.",
   "permissions": ["activeTab", "scripting", "clipboardWrite"],
   "background": { "service_worker": "background.js" },
@@ -14,6 +14,10 @@
     "start-region": {
       "suggested_key": { "default": "Alt+Shift+R", "mac": "Alt+Shift+R" },
       "description": "Drag a region without closing open popups"
+    },
+    "toggle-batch": {
+      "suggested_key": { "default": "Alt+Shift+B", "mac": "Alt+Shift+B" },
+      "description": "Turn batch mode on or off: collect and annotate several selections"
     }
   }
 }
