@@ -209,13 +209,22 @@ if (!window.__claudeWebBridge) {
 
   const POINTER_BUTTON_EVENTS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'contextmenu'];
 
+  // Pages close open modals and popovers on a document-level "click outside" or on focus loss, so a click on our
+  // toolbar or panel is swallowed at window capture before the page sees it, and its button is run from here.
+  // Preventing mousedown keeps focus where it was; text fields still need it to take focus.
+  function hideClickFromPage(event) {
+    const path = event.composedPath();
+    if (!path.includes(toolbar) && !path.includes(panel)) return;
+    event.stopImmediatePropagation();
+    if (event.type === 'mousedown' && !(path[0] instanceof HTMLTextAreaElement)) event.preventDefault();
+    if (event.type === 'click') path.find((node) => node instanceof HTMLButtonElement)?.onclick?.(event);
+  }
+  POINTER_BUTTON_EVENTS.forEach((type) => window.addEventListener(type, hideClickFromPage, true));
+
   // Swallow button events at window capture so the page never sees the selecting click:
   // otherwise teleported dropdowns and popovers close on "click outside" before they can be picked.
-  // Clicks on our own toolbar pass through so modes can be switched mid-selection.
   function interceptPage({ onMove, onPointerDown, onPointerUp, onCancel }) {
     const handleButton = (event) => {
-      const path = event.composedPath();
-      if (path.includes(toolbar) || path.includes(panel)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (event.type === 'pointerdown') onPointerDown?.(event);
@@ -545,8 +554,8 @@ if (!window.__claudeWebBridge) {
     setBatchActive(false);
   };
 
-  // Keep our clicks and typing away from the page's own handlers (e.g. single-key shortcuts).
-  ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'keydown', 'keyup', 'keypress', 'input', 'paste', 'copy', 'cut'].forEach((type) =>
+  // Keep our typing away from the page's own handlers (e.g. single-key shortcuts).
+  ['keydown', 'keyup', 'keypress', 'input', 'paste', 'copy', 'cut'].forEach((type) =>
     host.addEventListener(type, (event) => event.stopPropagation()),
   );
 
